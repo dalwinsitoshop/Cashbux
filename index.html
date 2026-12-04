@@ -1,0 +1,392 @@
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#070b09">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Terminal Misiones</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;800&family=VT323&display=swap">
+<style>
+/* Layout: una sola terminal vertical. Panel de estado arriba, misión en el centro, pruebas abajo con pestañas. */
+:root {
+  --bg: #070b09;
+  --panel: #0b120e;
+  --line: #1c3326;
+  --fg: #b9f5cf;
+  --dim: #5f8a6f;
+  --accent: #39ff88;
+  --warn: #ffb347;
+  --danger: #ff5d6c;
+  --font-display: "VT323", "Courier New", monospace;
+  --font-body: "JetBrains Mono", ui-monospace, "Courier New", monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-body);
+  font-size: 15px;
+  line-height: 1.55;
+  margin: 0;
+  padding-block: 16px 96px;
+  padding-left: max(14px, env(safe-area-inset-left, 0px));
+  padding-right: max(14px, env(safe-area-inset-right, 0px));
+  padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+  position: relative;
+  min-height: 100%;
+  overflow-x: hidden;
+  touch-action: manipulation;
+}
+#rain { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; opacity: .16; pointer-events: none; }
+main { position: relative; z-index: 1; max-width: 520px; margin: 0 auto; display: grid; gap: 14px; width: 100%; }
+.nav {
+  display: flex; gap: 6px; flex-wrap: nowrap;
+  overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none;
+  position: sticky; top: 0; z-index: 20;
+  background: rgba(7,11,9,.96); backdrop-filter: blur(8px);
+  padding: 10px 2px; margin: 0 -2px;
+  border-bottom: 1px solid var(--line);
+  scroll-snap-type: x mandatory;
+}
+.nav::-webkit-scrollbar { display: none; }
+.nav button { padding: 12px 14px; flex: 1 0 auto; min-height: 46px; min-width: 72px; scroll-snap-align: start; white-space: nowrap; font-size: 12px; }
+.nav button[aria-selected="true"] { background: var(--accent); color: var(--bg); }
+.view[hidden] { display: none; }
+h1, h2 { margin: 0; font-family: var(--font-display); font-weight: 400; letter-spacing: .04em; text-wrap: balance; }
+h1 { font-size: clamp(34px, 9vw, 52px); line-height: 1; color: var(--accent); text-shadow: 0 0 14px rgba(57,255,136,.45); }
+h2 { font-size: 24px; color: var(--accent); }
+.sim { border: 1px dashed var(--warn); color: var(--warn); padding: 8px 12px; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; }
+.boot { color: var(--dim); font-size: 12px; min-height: 3.2em; margin: 6px 0 0; white-space: pre-wrap; }
+.panel { background: var(--panel); border: 1px solid var(--line); padding: 16px; display: grid; gap: 14px; min-width: 0; }
+.panel > header { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.tag { font-size: 11px; color: var(--dim); text-transform: uppercase; letter-spacing: .12em; }
+.balance { font-family: var(--font-display); font-size: clamp(48px, 14vw, 76px); line-height: .95; color: var(--accent); text-shadow: 0 0 18px rgba(57,255,136,.4); font-variant-numeric: tabular-nums; }
+.balance small { font-size: .38em; color: var(--dim); margin-left: 6px; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+.field { display: grid; gap: 6px; min-width: 0; }
+label, .lbl { font-size: 11px; color: var(--dim); text-transform: uppercase; letter-spacing: .12em; }
+input, select, .code {
+  width: 100%; background: #060a08; color: var(--fg); border: 1px solid var(--line);
+  font: inherit; font-size: 16px; padding: 13px 12px; border-radius: 8px; min-width: 0; min-height: 50px;
+}
+select { appearance: none; }
+input:focus, select:focus { border-color: var(--accent); outline: none; }
+.code { color: var(--accent); letter-spacing: .14em; word-break: break-all; min-height: 42px; overflow-wrap: anywhere; }
+.code.pending { word-break: normal; overflow-wrap: normal; letter-spacing: .02em; }
+.code.pending { color: var(--dim); letter-spacing: .04em; }
+button, .btn {
+  font: 600 13px/1.2 var(--font-body); letter-spacing: .06em; text-transform: uppercase;
+  background: transparent; color: var(--accent); border: 1px solid var(--accent);
+  padding: 14px 16px; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; border-radius: 10px;
+  min-height: 50px; touch-action: manipulation; user-select: none;
+}
+button:active, .btn:active { transform: scale(.98); }
+button:hover:not(:disabled), .btn:hover { background: var(--accent); color: var(--bg); }
+button:disabled { opacity: .35; cursor: not-allowed; }
+button.ghost { color: var(--dim); border-color: var(--line); }
+:focus-visible { outline: 2px solid var(--warn); outline-offset: 2px; }
+.row { display: flex; gap: 10px; flex-wrap: wrap; }
+.target { border: 1px solid var(--line); padding: 14px; background: #060a08; display: grid; gap: 4px; min-width: 0; }
+.target .url { font-size: 18px; color: var(--fg); word-break: break-all; }
+.msg { min-height: 1.5em; font-size: 13px; }
+.msg.ok { color: var(--accent); } .msg.err { color: var(--danger); } .msg.warn { color: var(--warn); }
+.tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+.tabs button { padding: 9px 12px; }
+.tabs button[aria-selected="true"] { background: var(--accent); color: var(--bg); }
+.log { display: grid; gap: 0; }
+.log li { list-style: none; display: grid; grid-template-columns: auto 1fr auto; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 12.5px; }
+.log { padding: 0; margin: 0; }
+.log .t { color: var(--dim); font-variant-numeric: tabular-nums; }
+.log .a { color: var(--accent); font-variant-numeric: tabular-nums; text-align: right; }
+.log .a.neg { color: var(--warn); }
+.log .d { min-width: 0; word-break: break-word; }
+.shots { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; }
+.shot { border: 1px solid var(--accent); background: #050806; padding: 12px; display: grid; gap: 6px; font-size: 12px; }
+.shot .big { font-family: var(--font-display); font-size: 40px; color: var(--accent); line-height: 1; }
+.shot .bar { color: var(--dim); font-size: 10px; letter-spacing: .14em; text-transform: uppercase; display: flex; justify-content: space-between; gap: 8px; }
+.slot { border: 1px dashed var(--line); padding: 14px; color: var(--dim); font-size: 12.5px; }
+.slot b { color: var(--warn); letter-spacing: .1em; font-size: 11px; }
+.empty { color: var(--dim); padding: 10px 0; }
+.rev { border: 1px solid var(--line); background: #060a08; padding: 14px; display: grid; gap: 8px; min-width: 0; }
+.rev header { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.rev .who { color: var(--accent); font-weight: 600; word-break: break-all; }
+.rev .meta { color: var(--dim); font-size: 11px; letter-spacing: .06em; }
+.rev p { margin: 0; }
+.rev .fake { color: var(--warn); border: 1px dashed var(--warn); font-size: 10px; letter-spacing: .12em; text-transform: uppercase; padding: 2px 6px; }
+.revs { display: grid; gap: 12px; }
+.cursor::after { content: "▍"; animation: blink 1s steps(1) infinite; color: var(--accent); }
+@keyframes blink { 50% { opacity: 0; } }
+/* ===== OPTIMIZADO PARA CELULARES ===== */
+@media (max-width: 600px) {
+  h1 { font-size: 38px; }
+  h2 { font-size: 22px; }
+  .panel { padding: 14px; border-radius: 12px; }
+  .balance { font-size: 56px; }
+  .grid2 { grid-template-columns: 1fr; gap: 12px; }
+  .row { flex-direction: column; }
+  .row button, .row .btn { width: 100%; }
+  .target .url { font-size: 15px; }
+  .log li { grid-template-columns: 1fr auto; gap: 6px 10px; }
+  .log .t { grid-column: 1 / -1; font-size: 11px; }
+  .log .d { font-size: 13px; }
+  .shots { grid-template-columns: 1fr; }
+  .boot { font-size: 11px; }
+  #rain { opacity: .08; }
+}
+@media (max-width: 360px) {
+  body { padding-left: 10px; padding-right: 10px; }
+  h1 { font-size: 32px; }
+  .balance { font-size: 46px; }
+  .nav button { min-width: 64px; padding: 11px 10px; font-size: 11px; }
+}
+@media (prefers-reduced-motion: reduce) { .cursor::after { animation: none; } #rain { display: none; } }
+</style>
+
+<canvas id="rain" aria-hidden="true"></canvas>
+<main>
+  <section>
+    <h1>TERMINAL<br>MISIONES<span class="cursor"></span></h1>
+    <p class="boot" id="boot"></p>
+  </section>
+
+  <nav class="nav" role="tablist" aria-label="Apartados">
+    <button type="button" id="nav-cuenta" aria-selected="true" aria-controls="view-cuenta">Cuenta</button>
+    <button type="button" id="nav-mision" aria-selected="false" aria-controls="view-mision">Misiones</button>
+    <button type="button" id="nav-retiro" aria-selected="false" aria-controls="view-retiro">Retiro</button>
+    <button type="button" id="nav-hist" aria-selected="false" aria-controls="view-hist">Historial</button>
+    <button type="button" id="nav-caps" aria-selected="false" aria-controls="view-caps">Capturas</button>
+  </nav>
+
+  <div id="view-cuenta" class="view">
+  <section class="panel" aria-labelledby="h-estado">
+    <header><h2 id="h-estado">// estado de cuenta</h2><span class="tag" id="agente">agente local</span></header>
+    <div>
+      <div class="lbl">saldo disponible</div>
+      <div class="balance" id="saldo">0<small>RD$</small></div>
+    </div>
+    <div class="tag">mínimo para retirar: RD$ 2,000</div>
+  </section>
+  </div>
+  </section>
+  </div>
+
+  <div id="view-mision" class="view" hidden>
+  <section class="panel" aria-labelledby="h-mision">
+    <header><h2 id="h-mision">// misión activa</h2><span class="tag" id="contador">0 misiones completadas</span></header>
+    <div class="target" id="objetivo">
+      <div class="lbl">objetivo asignado</div>
+      <div class="url" id="url">— ninguno —</div>
+    </div>
+    <div class="row">
+      <button id="btn-gen" type="button">Asignar web aleatoria</button>
+      <a class="btn" id="btn-entrar" href="#" target="_blank" rel="noopener noreferrer" hidden>Entrar a la web</a>
+    </div>
+    <div class="row"><button class="ghost" id="btn-volvi" type="button" hidden>Ya volví, acreditar</button></div>
+    <div class="msg" id="msg-mision" role="status"></div>
+    <div class="tag">recompensa por misión: entre RD$ 350 y RD$ 1,000, al volver de la web</div>
+  </section>
+  </div>
+
+  <div id="view-retiro" class="view" hidden>
+  <section class="panel" aria-labelledby="h-retiro">
+    <header><h2 id="h-retiro">// retiro</h2><span class="tag">mínimo: RD$ 2,000</span></header>
+    <div class="grid2">
+      <div class="field">
+        <label for="metodo">forma de retiro</label>
+        <select id="metodo">
+          <option value="Banco BHD">Banco BHD</option>
+          <option value="Banreservas">Banreservas</option>
+          <option value="Banco Popular">Banco Popular</option>
+        </select>
+      </div>
+      <div class="field">
+        <div class="lbl">código de retiro</div>
+        <div class="code pending" id="codigo" aria-live="polite">El código de retiro lo debes solicitar al desarrollador</div>
+      </div>
+    </div>
+    <div class="grid2">
+      <div class="field">
+        <label for="nombre">Nombre completo</label>
+        <input id="nombre" type="text" autocomplete="name" placeholder="Nombre completo">
+      </div>
+      <div class="field">
+        <label for="cuenta">Número de cuenta</label>
+        <input id="cuenta" type="text" inputmode="numeric" autocomplete="off" placeholder="Número de cuenta">
+      </div>
+      <div class="field">
+        <label for="cedula">Cédula</label>
+        <input id="cedula" type="text" inputmode="numeric" autocomplete="off" placeholder="Cédula">
+      </div>
+      <div class="field">
+        <label for="clave">Contraseña de retiro</label>
+        <input id="clave" type="password" autocomplete="current-password" placeholder="Contraseña de retiro">
+      </div>
+      <div class="field">
+        <label for="codigo-ingresado">Código de retiro que te dio el desarrollador</label>
+        <input id="codigo-ingresado" type="text" autocomplete="off" placeholder="Escribe aquí el código que te dio el desarrollador">
+      </div>
+    </div>
+    <div class="row">
+      <button id="btn-codigo" type="button">Validar código</button>
+      <button id="btn-retirar" type="button" disabled>Confirmar retiro</button>
+    </div>
+    <div class="msg" id="msg-retiro" role="status"></div>
+  </section>
+  </div>
+
+  <div id="view-hist" class="view" hidden>
+  <section class="panel" aria-labelledby="h-hist">
+    <header><h2 id="h-hist">// historial</h2></header>
+    <ul class="log" id="log"></ul>
+  </section>
+  </div>
+
+  <div id="view-caps" class="view" hidden>
+  <section class="panel" aria-labelledby="h-caps">
+    <header><h2 id="h-caps">// capturas</h2></header>
+    <div class="row"><button id="btn-cap" type="button">Capturar mi saldo ahora</button></div>
+    <p class="tag">Captura de tu saldo actual en este dispositivo.</p>
+    <div class="shots" id="shots"></div>
+  </section>
+  </div>
+</main>
+
+<script>
+(function () {
+  var SITES = ["https://es.wikipedia.org/wiki/Especial:Aleatoria","https://www.nasa.gov","https://www.nationalgeographic.com","https://www.gutenberg.org","https://www.khanacademy.org","https://archive.org","https://www.bbc.com/mundo","https://www.britannica.com","https://www.ted.com","https://openlibrary.org"];
+  var MIN = 350, MAX = 1000, MIN_RETIRO = 2000, MIN_SEGUNDOS = 5;
+  var KEY = "terminal-misiones-v1";
+  var S = { saldo: 0, hist: [], caps: [], misiones: 0 };
+  try { var raw = localStorage.getItem(KEY); if (raw) S = Object.assign(S, JSON.parse(raw)); } catch (e) {}
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
+  var $ = function (id) { return document.getElementById(id); };
+  var fmt = function (n) { return n.toLocaleString("es-DO"); };
+  var pending = null, codigo = null;
+
+  /* arranque tipo consola */
+  var lines = ["> iniciando núcleo... ok","> cargando objetivos... " + SITES.length + " nodos","> modo: producción"];
+  var bi = 0, boot = $("boot");
+  (function tick() { if (bi < lines.length) { boot.textContent += (bi ? "\n" : "") + lines[bi++]; setTimeout(tick, 380); } })();
+
+  function stamp(ts) { var d = new Date(ts); return d.toLocaleDateString("es-DO", {day:"2-digit",month:"2-digit"}) + " " + d.toLocaleTimeString("es-DO", {hour:"2-digit",minute:"2-digit"}); }
+  function render() {
+    $("saldo").innerHTML = fmt(S.saldo) + "<small>RD$</small>";
+    $("contador").textContent = S.misiones + " misiones completadas";
+    $("btn-codigo").disabled = S.saldo < MIN_RETIRO;
+    var log = $("log"); log.innerHTML = "";
+    if (!S.hist.length) { log.innerHTML = '<li class="empty" style="display:block">Sin movimientos todavía. Completa tu primera misión.</li>'; }
+    S.hist.slice().reverse().slice(0, 30).forEach(function (h) {
+      var li = document.createElement("li");
+      var t = document.createElement("span"); t.className = "t"; t.textContent = stamp(h.ts);
+      var d = document.createElement("span"); d.className = "d"; d.textContent = h.desc;
+      var a = document.createElement("span"); a.className = "a" + (h.monto < 0 ? " neg" : ""); a.textContent = (h.monto > 0 ? "+" : "") + fmt(h.monto);
+      li.appendChild(t); li.appendChild(d); li.appendChild(a); log.appendChild(li);
+    });
+    var shots = $("shots"); shots.innerHTML = "";
+    if (!S.caps.length) { shots.innerHTML = '<div class="empty">Aún no hay capturas.</div>'; }
+    S.caps.slice().reverse().forEach(function (c) {
+      var el = document.createElement("div"); el.className = "shot";
+      el.innerHTML = '<div class="bar"><span>TERMINAL MISIONES</span><span>TERMINAL MISIONES</span></div><div class="lbl">saldo</div><div class="big"></div><div class="tag"></div>';
+      el.querySelector(".big").textContent = "RD$ " + fmt(c.saldo);
+      el.querySelector(".tag:last-child").textContent = stamp(c.ts) + " · " + c.misiones + " misiones";
+      shots.appendChild(el);
+    });
+  }
+  function add(desc, monto) { S.hist.push({ ts: Date.now(), desc: desc, monto: monto }); S.saldo += monto; save(); render(); }
+  function say(id, text, cls) { var m = $(id); m.textContent = text; m.className = "msg " + (cls || ""); }
+
+  /* misión */
+  $("btn-gen").addEventListener("click", function () {
+    var url = SITES[Math.floor(Math.random() * SITES.length)];
+    pending = { url: url, ts: null };
+    $("url").textContent = url.replace(/^https?:\/\//, "");
+    var a = $("btn-entrar"); a.href = url; a.hidden = false;
+    $("btn-volvi").hidden = true;
+    say("msg-mision", "Objetivo asignado. Entra, quédate unos segundos y vuelve.", "");
+  });
+  $("btn-entrar").addEventListener("click", function () {
+    if (!pending) return;
+    pending.ts = Date.now();
+    $("btn-volvi").hidden = false;
+    say("msg-mision", "Misión en curso... cuando vuelvas aquí se acredita.", "warn");
+  });
+  function acreditar() {
+    if (!pending || !pending.ts) return;
+    var seg = (Date.now() - pending.ts) / 1000;
+    if (seg < MIN_SEGUNDOS) { say("msg-mision", "Volviste muy rápido. Permanece al menos " + MIN_SEGUNDOS + " segundos en la web.", "err"); return; }
+    var monto = Math.floor(Math.random() * (MAX - MIN + 1)) + MIN;
+    var host = pending.url.replace(/^https?:\/\//, "").split("/")[0];
+    S.misiones += 1;
+    add("Misión completada · " + host, monto);
+    say("msg-mision", "+RD$ " + fmt(monto) + " acreditados.", "ok");
+    pending = null; $("btn-entrar").hidden = true; $("btn-volvi").hidden = true; $("url").textContent = "— ninguno —";
+  }
+  document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") acreditar(); });
+  $("btn-volvi").addEventListener("click", acreditar);
+
+  /* Retiro - CARCASA: la validación real la hace el backend. No guardar nombre/cuenta/cédula/clave en localStorage. */
+  function rnd(n) { var c = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789", s = ""; for (var i = 0; i < n; i++) s += c[Math.floor(Math.random() * c.length)]; return s; }
+  async function validarEnBackend(datos) {
+    // TODO EQUIPO: reemplazar por fetch POST a /api/retiros/validar con HTTPS. Debe devolver {ok:true, codigo:"..."} o {ok:false}
+    if (!datos.nombre || !datos.cuenta || !datos.cedula || !datos.clave) return {ok:false, error:"Completa nombre, cuenta, cédula y contraseña."};
+    if (!datos.codigoIngresado) return {ok:false, error:"Código incorrecto, solicita el código al desarrollador"};
+    // En la carcasa, un código válido es el que entrega el desarrollador con formato RTR-XXXX-XXXX.
+    // El backend real debe comprobarlo contra su base de datos, aquí solo se hace la comprobación de formato.
+    if (!/^RTR-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(datos.codigoIngresado.toUpperCase())) return {ok:false, error:"Código incorrecto, solicita el código al desarrollador"};
+    return {ok:true, codigo:datos.codigoIngresado.toUpperCase()};
+  }
+  function limpiarDatosSensibles() { ["nombre","cuenta","cedula","clave","codigo-ingresado"].forEach(function(id){ var el=$(id); if(el) el.value=""; }); }
+  $("btn-codigo").addEventListener("click", async function () {
+    if (S.saldo < MIN_RETIRO) { say("msg-retiro", "Necesitas RD$ " + fmt(MIN_RETIRO) + " para generar un código.", "err"); return; }
+    var res = await validarEnBackend({nombre:$("nombre").value.trim(), cuenta:$("cuenta").value.trim(), cedula:$("cedula").value.trim(), clave:$("clave").value, codigoIngresado:$("codigo-ingresado").value.trim(), banco:$("metodo").value, monto:S.saldo});
+    if (!res.ok) { say("msg-retiro", res.error || "No se pudo validar. Intenta de nuevo.", "err"); return; }
+    codigo = res.codigo;
+    var c = $("codigo"); c.textContent = codigo; c.className = "code";
+    $("btn-retirar").disabled = false;
+    say("msg-retiro", "Código correcto. Código validado para " + $("metodo").value + ". Revisa los datos y confirma.", "warn");
+  });
+  $("btn-retirar").addEventListener("click", function () {
+    if (!codigo || S.saldo < MIN_RETIRO) return;
+    var monto = S.saldo, met = $("metodo").value;
+    // Solo se registra banco + código + monto. Nunca nombre/cuenta/cédula/clave en historial.
+    add("Solicitud de retiro a " + met + " · " + codigo + "", -monto);
+    say("msg-retiro", "Solicitud de retiro de RD$ " + fmt(monto) + " registrada.", "ok");
+    codigo = null; $("codigo").textContent = "El código de retiro lo debes solicitar al desarrollador"; $("codigo").className = "code pending"; $("btn-retirar").disabled = true;
+    limpiarDatosSensibles();
+  });
+
+  /* navegación por apartados: solo se ve un apartado a la vez */
+  var views = ["cuenta", "mision", "retiro", "hist", "caps"];
+  views.forEach(function (k) {
+    $("nav-" + k).addEventListener("click", function () {
+      views.forEach(function (j) {
+        $("nav-" + j).setAttribute("aria-selected", j === k);
+        $("view-" + j).hidden = j !== k;
+      });
+    });
+  });
+  $("btn-cap").addEventListener("click", function () { S.caps.push({ ts: Date.now(), saldo: S.saldo, misiones: S.misiones }); save(); render(); });
+
+  render();
+
+  /* lluvia de código */
+  var cv = $("rain"), cx = cv.getContext("2d"), cols, drops;
+  function size() { cv.width = innerWidth; cv.height = innerHeight; var step = innerWidth < 600 ? 26 : 16; cols = Math.floor(cv.width / step); drops = Array.from({length: cols}, function () { return Math.random() * cv.height / 16; }); }
+  size(); addEventListener("resize", size);
+  var chars = "01アイウエオカキクケコサシスセソ<>/{}$#";
+  if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    setInterval(function () {
+      cx.fillStyle = "rgba(7,11,9,.12)"; cx.fillRect(0, 0, cv.width, cv.height);
+      cx.fillStyle = "#39ff88"; cx.font = "14px monospace";
+      for (var i = 0; i < cols; i++) {
+        cx.fillText(chars[Math.floor(Math.random() * chars.length)], i * 16, drops[i] * 16);
+        if (drops[i] * 16 > cv.height && Math.random() > .975) drops[i] = 0; drops[i]++;
+      }
+    }, 70);
+  }
+})();
+</script>
